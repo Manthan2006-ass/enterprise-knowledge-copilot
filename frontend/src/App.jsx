@@ -133,6 +133,22 @@ export default function App() {
     }
   }
 
+  async function handleDeleteWorkspace(workspaceId) {
+    if (!window.confirm("Are you sure you want to delete this workspace and all its documents?")) return;
+    try {
+      await api.deleteWorkspace(token, workspaceId);
+      if (activeWorkspaceId === workspaceId) {
+        setActiveThreadId(null);
+        setActiveWorkspaceId(null);
+        setActiveThreadTitle("");
+      }
+      await refreshWorkspaces();
+      toast.success("Workspace deleted");
+    } catch (err) {
+      toast.error(err.message || "Failed to delete workspace");
+    }
+  }
+
   // ---- Modal rendering logic ----
 
   function renderModal() {
@@ -203,6 +219,7 @@ export default function App() {
         onSelectWorkspace={handleSelectWorkspace}
         onNewWorkspaceThread={handleNewWorkspaceThread}
         onDeleteThread={handleDeleteThread}
+        onDeleteWorkspace={handleDeleteWorkspace}
         onLogout={logout}
       />
 

@@ -43,7 +43,7 @@ async def _fresh_mongo_client_per_test():
     fresh client for the duration of this one test. No need to restructure
     database.py or how main/chat/ingestion import db.
     """
-    fresh_client = AsyncIOMotorClient(os.environ["MONGO_URI"])
+    fresh_client = AsyncIOMotorClient(os.environ["MONGO_URI"], serverSelectionTimeoutMS=2000)
     fresh_db = fresh_client[os.environ["DB_NAME"]]
 
     database.client = fresh_client

@@ -66,6 +66,11 @@ async def stream_chat(
 
     thread_oid = to_object_id(payload.thread_id, "thread_id")
 
+    # Ownership check — thread must exist and belong to the calling user
+    thread = await db.threads.find_one({"_id": thread_oid, "user_id": user_id})
+    if not thread:
+        raise HTTPException(status_code=404, detail="Thread not found")
+
     # Fetch last 10 messages from thread history
     recent = await db.messages.find({"thread_id": str(thread_oid)}).sort("created_at", -1).to_list(10)
     history_docs = list(reversed(recent))
@@ -130,6 +135,7 @@ async def stream_chat(
                     "lecture_number": 1,
                     "start_time": 1,
                     "end_time": 1,
+                    "has_timestamps": 1,
                     "score": {"$meta": "vectorSearchScore"}
                 }
             }
@@ -137,32 +143,58 @@ async def stream_chat(
 
         try:
             chunks = await db.chunks.aggregate(pipeline).to_list(5)
-        except Exception:
+        except Exception as e:
+            print(f"[chat.py] Vector search warning: {e}")
             chunks = []
         lap("vector search")
 
-        context_str = ""
-        for c in chunks:
-            raw_lec = c.get("video_number") or c.get("lecture_number") or ""
-            try:
-                lec = f"{int(raw_lec):02d}"
-            except (ValueError, TypeError):
-                lec = str(raw_lec) if raw_lec else "01"
-
-            start = c.get("start_time", 0)
-            mins, secs = divmod(int(start), 60)
-            time_str = f"{mins:02d}:{secs:02d}"
-            context_str += f"[Lecture {lec} at {time_str}] {c.get('text', '')}\n\n"
-
-        system_prompt = (
-            "You are an AI teaching assistant for this video lecture course. Answer the question "
-            "accurately and thoroughly using the provided context below.\n"
-            "MANDATORY CITATION RULE:\n"
-            "Always cite source timestamps inline using the exact format [Lecture XX at MM:SS] "
-            "(for example: [Lecture 19 at 11:30]) whenever referencing concepts or quotes from the transcripts.\n"
-            "NEVER use 'Lecture N/A' — always cite the exact lecture number and timestamp provided in each context block.\n\n"
-            f"Context:\n{context_str}"
+        # Determine whether chunks are timestamped video transcripts or standard enterprise documents
+        has_video_chunks = any(
+            bool(c.get("has_timestamps") or c.get("video_number") or c.get("start_time"))
+            for c in chunks
         )
+
+        context_str = ""
+        if has_video_chunks:
+            for c in chunks:
+                raw_lec = c.get("video_number") or c.get("lecture_number") or ""
+                try:
+                    lec = f"{int(raw_lec):02d}"
+                except (ValueError, TypeError):
+                    lec = str(raw_lec) if raw_lec else "01"
+
+                start = c.get("start_time", 0)
+                mins, secs = divmod(int(start), 60)
+                time_str = f"{mins:02d}:{secs:02d}"
+                context_str += f"[Lecture {lec} at {time_str}] {c.get('text', '')}\n\n"
+
+            system_prompt = (
+                "You are an AI teaching and knowledge assistant grounded in course and lecture recordings.\n"
+                "Follow these response rules:\n"
+                "1. DOCUMENT/LECTURE PRIORITY: If the question can be answered using the provided lecture context below, "
+                "answer thoroughly and ALWAYS cite source timestamps inline using the exact format [Lecture XX at MM:SS] "
+                "(for example: [Lecture 19 at 11:30]). Never use 'Lecture N/A'.\n"
+                "2. GENERAL KNOWLEDGE FALLBACK: If the question is about general knowledge, world facts, coding, or greetings "
+                "that are NOT covered in the recordings, answer it helpfully and accurately using your general knowledge, "
+                "briefly mentioning that this is from general knowledge rather than the lecture transcripts.\n\n"
+                f"Context:\n{context_str}"
+            )
+        else:
+            for c in chunks:
+                source = c.get("source") or "Document"
+                context_str += f"[Source: {source}] {c.get('text', '')}\n\n"
+
+            system_prompt = (
+                "You are an intelligent enterprise knowledge assistant.\n"
+                "Follow these response rules:\n"
+                "1. DOCUMENT PRIORITY: If the user's question can be answered using the provided document excerpts below, "
+                "ground your answer in the context and ALWAYS cite the source filename inline using [Source: filename] "
+                "(for example: [Source: handbook.pdf]).\n"
+                "2. GENERAL KNOWLEDGE FALLBACK: If the user's question asks about general knowledge, greetings, coding, or world facts "
+                "that are NOT mentioned in the documents, answer helpfully and accurately using your general knowledge, "
+                "briefly mentioning that this information is from general knowledge rather than the uploaded workspace documents.\n\n"
+                f"Context:\n{context_str}"
+            )
 
         messages = [
             {"role": "system", "content": system_prompt},

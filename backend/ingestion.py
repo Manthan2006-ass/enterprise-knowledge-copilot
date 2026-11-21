@@ -156,6 +156,34 @@ async def list_documents(
     return {"documents": docs}
 
 
+@router.delete("/{workspace_id}/documents/{doc_id}")
+async def delete_document(
+    workspace_id: str,
+    doc_id: str,
+    user_id: str = Depends(get_current_user),
+):
+    ws_query = {"user_id": user_id}
+    try:
+        from bson import ObjectId
+        ws_oid = ObjectId(workspace_id)
+        ws_query["_id"] = {"$in": [ws_oid, workspace_id]}
+    except Exception:
+        ws_query["_id"] = workspace_id
+
+    workspace = await db.workspaces.find_one(ws_query)
+    if not workspace:
+        raise HTTPException(status_code=404, detail="Workspace not found or unauthorized")
+
+    doc = await db.documents.find_one({"workspace_id": workspace_id, "doc_id": doc_id})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    await db.documents.delete_one({"_id": doc["_id"]})
+    await db.chunks.delete_many({"workspace_id": workspace_id, "doc_id": doc_id})
+
+    return {"message": "Document deleted successfully"}
+
+
 @router.post("/{workspace_id}/documents/upload-transcript")
 @limiter.limit("10/minute")
 async def upload_transcript(

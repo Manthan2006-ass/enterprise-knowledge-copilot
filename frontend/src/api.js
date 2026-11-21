@@ -82,6 +82,25 @@ export const api = {
     return handleJson(res);
   },
 
+  async deleteWorkspace(token, workspaceId) {
+    const res = await fetch(`${BASE_URL}/api/workspaces/${workspaceId}`, {
+      method: "DELETE",
+      headers: authHeaders(token),
+    });
+    return handleJson(res);
+  },
+
+  async deleteDocument(token, workspaceId, docId) {
+    const res = await fetch(
+      `${BASE_URL}/api/workspaces/${workspaceId}/documents/${docId}`,
+      {
+        method: "DELETE",
+        headers: authHeaders(token),
+      }
+    );
+    return handleJson(res);
+  },
+
 
   async listMessages(token, threadId) {
     const res = await fetch(`${BASE_URL}/api/messages?thread_id=${threadId}`, {

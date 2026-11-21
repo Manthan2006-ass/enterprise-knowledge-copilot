@@ -24,14 +24,24 @@ const IDEAL_CITATION_GLOBAL = /\[Lecture\s+(\d+)\s+at\s+(\d{2}:\d{2})\]/g;
 // swallow text up to a LATER, unrelated citation's bracket.
 const FALLBACK_CITATION_GLOBAL = /Lecture\s+(\d+)[\s\S]{0,150}?\[(\d{2}:\d{2})(?:-\d{2}:\d{2})?\]/g;
 
-function injectCitationLinks(text) {
-  const chipify = (_match, lecture, time) =>
-    `[🎬 Lecture ${lecture} · ⏱️ ${time}](#citation:${lecture}:${time})`;
+// Document citation pattern: [Source: filename.pdf]
+const SOURCE_CITATION_GLOBAL = /\[Source:\s*([^\]]+)\]/g;
 
-  if (IDEAL_CITATION_TEST.test(text)) {
-    return text.replace(IDEAL_CITATION_GLOBAL, chipify);
+function injectCitationLinks(text) {
+  if (!text) return "";
+  const chipifyVideo = (_match, lecture, time) =>
+    `[🎬 Lecture ${lecture} · ⏱️ ${time}](#citation:${lecture}:${time})`;
+  const chipifyDoc = (_match, filename) =>
+    `[📄 ${filename.trim()}](#doc-citation:${encodeURIComponent(filename.trim())})`;
+
+  let processed = text;
+  if (IDEAL_CITATION_TEST.test(processed)) {
+    processed = processed.replace(IDEAL_CITATION_GLOBAL, chipifyVideo);
+  } else {
+    processed = processed.replace(FALLBACK_CITATION_GLOBAL, chipifyVideo);
   }
-  return text.replace(FALLBACK_CITATION_GLOBAL, chipify);
+  processed = processed.replace(SOURCE_CITATION_GLOBAL, chipifyDoc);
+  return processed;
 }
 
 // Exact mapping of the 21 CampusX GenAI/LangChain lectures to their YouTube video IDs
@@ -106,6 +116,14 @@ export default function ChatWindow({ threadId, workspaceId, threadTitle, isWorks
 
   const markdownComponents = React.useMemo(() => ({
     a: ({ href, children }) => {
+      if (href && href.startsWith("#doc-citation:")) {
+        const filename = decodeURIComponent(href.replace("#doc-citation:", ""));
+        return (
+          <span className="citation-chip doc-chip" title={`Source: ${filename}`}>
+            {children}
+          </span>
+        );
+      }
       if (href && href.startsWith("#citation:")) {
         const parts = href.replace("#citation:", "").split(":");
         const lecture = parts[0];
@@ -351,6 +369,19 @@ export default function ChatWindow({ threadId, workspaceId, threadTitle, isWorks
     }
   }
 
+  async function handleDeleteDoc(e, docId) {
+    e.stopPropagation();
+    if (!window.confirm("Are you sure you want to delete this document?")) return;
+    try {
+      await api.deleteDocument(token, workspaceId, docId);
+      toast.success("Document deleted");
+      const res = await api.listDocuments(token, workspaceId);
+      setDocuments(res.documents || []);
+    } catch (err) {
+      toast.error(err.message || "Failed to delete document");
+    }
+  }
+
   if (!threadId) {
     return (
       <div className="chat-empty">
@@ -410,6 +441,15 @@ export default function ChatWindow({ threadId, workspaceId, threadTitle, isWorks
           {documents.map((d) => (
             <span key={d.doc_id} className="doc-pill">
               {d.filename} · {d.chunk_count} chunks
+              {isWorkspaceOwner && (
+                <button
+                  className="doc-delete-btn"
+                  title="Delete document"
+                  onClick={(e) => handleDeleteDoc(e, d.doc_id)}
+                >
+                  ×
+                </button>
+              )}
             </span>
           ))}
         </div>

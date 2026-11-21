@@ -12,6 +12,7 @@ export default function Sidebar({
   onSelectWorkspace,
   onNewWorkspaceThread,
   onDeleteThread,
+  onDeleteWorkspace,
   onLogout,
 }) {
   const [expandedWs, setExpandedWs] = useState(activeWorkspaceId);
@@ -79,8 +80,20 @@ export default function Sidebar({
                 onClick={() => toggleWorkspace(ws.workspace_id)}
               >
                 <span className="workspace-dot" />
-                {ws.name}
+                <span className="workspace-name">{ws.name}</span>
                 {!ws.is_owner && <span className="ws-badge">shared</span>}
+                {ws.is_owner && (
+                  <button
+                    className="thread-delete-btn ws-del-btn"
+                    title="Delete workspace"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      onDeleteWorkspace(ws.workspace_id);
+                    }}
+                  >
+                    ×
+                  </button>
+                )}
               </div>
               {expandedWs === ws.workspace_id && (
                 <ul className="thread-list nested">

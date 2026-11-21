@@ -234,6 +234,35 @@ async def update_workspace(
     return {"message": "Workspace updated successfully"}
 
 
+@app.delete("/api/workspaces/{workspace_id}")
+async def delete_workspace(
+    workspace_id: str,
+    user_id: str = Depends(get_current_user),
+):
+    ws_query = {"user_id": user_id}
+    try:
+        ws_oid = ObjectId(workspace_id)
+        ws_query["_id"] = {"$in": [ws_oid, workspace_id]}
+    except Exception:
+        ws_query["_id"] = workspace_id
+
+    workspace = await db.workspaces.find_one(ws_query)
+    if not workspace:
+        raise HTTPException(status_code=404, detail="Workspace not found or unauthorized")
+
+    # Cascade delete all related documents, chunks, threads, and thread messages
+    await db.workspaces.delete_one({"_id": workspace["_id"]})
+    await db.documents.delete_many({"workspace_id": workspace_id})
+    await db.chunks.delete_many({"workspace_id": workspace_id})
+
+    threads_cursor = db.threads.find({"workspace_id": workspace_id})
+    async for t in threads_cursor:
+        await db.messages.delete_many({"thread_id": str(t["_id"])})
+    await db.threads.delete_many({"workspace_id": workspace_id})
+
+    return {"message": "Workspace and all associated data deleted successfully"}
+
+
 @app.get("/api/workspaces/{workspace_id}/suggested-questions")
 async def get_suggested_questions(
     workspace_id: str,
