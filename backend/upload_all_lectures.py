@@ -1,15 +1,20 @@
 import os
 import time
 import requests
+from dotenv import load_dotenv
 from jose import jwt
 
-RENDER_URL = "https://enterprise-knowledge-copilot-fj0z.onrender.com"
-SECRET_KEY = "9d4e5f2b8a7c6e1d3f0a4b8c7d9e2a1b5c8d7e4f1a2b3c4d5e6f7a8b9c0d1e2f"
-USER_ID = "6ac90f35018b8b7cc6e3ee1e"
-WORKSPACE_ID = "6a9a4cf6688bb9d432e4b840"
-FOLDER = r"D:\MANTHAN\2nd year\PROJECTS\ragpronew\newjsons"
+load_dotenv()
+
+RENDER_URL = os.getenv("RENDER_URL", "http://localhost:8000").rstrip("/")
+SECRET_KEY = os.getenv("SECRET_KEY", "")
+USER_ID = os.getenv("SEED_USER_ID", "")
+WORKSPACE_ID = os.getenv("SEED_WORKSPACE_ID", "")
+FOLDER = os.getenv("TRANSCRIPTS_FOLDER", "./transcripts")
 
 def main():
+    if not SECRET_KEY or not USER_ID or not WORKSPACE_ID:
+        raise RuntimeError("Set SECRET_KEY, SEED_USER_ID, and SEED_WORKSPACE_ID in environment before running.")
     token = jwt.encode({"sub": USER_ID}, SECRET_KEY, algorithm="HS256")
     headers = {"Authorization": f"Bearer {token}"}
     

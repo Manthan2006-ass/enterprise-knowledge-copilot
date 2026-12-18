@@ -37,7 +37,7 @@ def chat_completion_sync(messages: list[dict], temperature: float = 0.0) -> str:
         )
     except NotFoundError:
         response = client.chat.completions.create(
-            model="llama-3.1-8b-instant",
+            model=DEFAULT_MODEL,
             messages=messages,
             temperature=temperature,
         )
@@ -72,7 +72,7 @@ def chat_completion_stream(messages: list[dict], temperature: float = 0.0):
         )
     except NotFoundError:
         stream = client.chat.completions.create(
-            model="llama-3.1-8b-instant",
+            model=DEFAULT_MODEL,
             messages=messages,
             temperature=temperature,
             stream=True,

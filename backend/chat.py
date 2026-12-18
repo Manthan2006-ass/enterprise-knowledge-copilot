@@ -20,7 +20,7 @@ PRONOUNS = {"it", "this", "that", "these", "those", "they", "them", "he", "she",
 
 def needs_condensation(query: str) -> bool:
     """Returns True only if the user query contains ambiguous pronouns or shorthand tokens."""
-    tokens = set(query.lower().split())
+    tokens = set(re.findall(r"[a-z]+", query.lower()))
     return bool(tokens & PRONOUNS) or len(tokens) <= 3
 
 

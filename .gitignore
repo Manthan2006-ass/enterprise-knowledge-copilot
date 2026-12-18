@@ -2,6 +2,9 @@
 .env
 *.env
 
+# Local scratch / debug data
+backend/body*.json
+
 # Python
 __pycache__/
 *.py[cod]
